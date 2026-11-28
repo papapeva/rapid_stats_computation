@@ -19,9 +19,7 @@ file(GLOB_RECURSE ALGORITHM_HEADERS CONFIGURE_DEPENDS
     ${CMAKE_CURRENT_SOURCE_DIR}/algo/*.hpp)
 target_sources(rapid_stats INTERFACE ${ALGORITHM_HEADERS})
 
-# QuickselectAdaptive comments sit outside function bodies, so format/tidy skip it.
 set(CHECKED_HEADERS ${ALGORITHM_HEADERS})
-list(FILTER CHECKED_HEADERS EXCLUDE REGEX "quickselect_adaptive\\.hpp$")
 
 add_executable(bench_floyd_rivest
     ${CMAKE_CURRENT_SOURCE_DIR}/bench/bench_floyd_rivest.cpp)
@@ -38,6 +36,18 @@ else()
     target_compile_options(bench_exact_algorithms PRIVATE -Wall -Wextra -Wpedantic)
 endif()
 
+add_executable(bench_approximate_algorithms
+    ${CMAKE_CURRENT_SOURCE_DIR}/bench/bench_approximate_algorithms.cpp)
+target_include_directories(bench_approximate_algorithms PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/algo
+    ${CMAKE_CURRENT_SOURCE_DIR}/bench)
+target_link_libraries(bench_approximate_algorithms PRIVATE rapid_stats)
+if(MSVC)
+    target_compile_options(bench_approximate_algorithms PRIVATE /utf-8 /W4)
+else()
+    target_compile_options(bench_approximate_algorithms PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+
 include(CTest)
 option(RAPID_STATS_SANITIZERS "Check the exact-algorithm benchmark with AddressSanitizer and UndefinedBehaviorSanitizer" OFF)
 if(RAPID_STATS_SANITIZERS)
@@ -45,18 +55,23 @@ if(RAPID_STATS_SANITIZERS)
         target_compile_options(bench_exact_algorithms PRIVATE
             -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer)
         target_link_options(bench_exact_algorithms PRIVATE -fsanitize=address,undefined)
+        target_compile_options(bench_approximate_algorithms PRIVATE
+            -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer)
+        target_link_options(bench_approximate_algorithms PRIVATE -fsanitize=address,undefined)
     else()
         message(FATAL_ERROR "RAPID_STATS_SANITIZERS requires GCC or Clang with GNU-style flags")
     endif()
 endif()
 if(BUILD_TESTING)
     add_test(NAME exact_algorithms COMMAND bench_exact_algorithms)
+    add_test(NAME approximate_algorithms COMMAND bench_approximate_algorithms)
 endif()
 
 set(FORMAT_FILES ${CHECKED_HEADERS}
     ${CMAKE_CURRENT_SOURCE_DIR}/bench/order_statistic_benchmark.hpp
     ${CMAKE_CURRENT_SOURCE_DIR}/bench/bench_floyd_rivest.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/bench/bench_exact_algorithms.cpp)
+    ${CMAKE_CURRENT_SOURCE_DIR}/bench/bench_exact_algorithms.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/bench/bench_approximate_algorithms.cpp)
 
 find_program(CLANG_FORMAT_EXE NAMES clang-format-18 clang-format)
 find_program(CLANG_TIDY_EXE NAMES clang-tidy)
