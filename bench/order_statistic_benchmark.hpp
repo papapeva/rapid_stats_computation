@@ -39,11 +39,17 @@ struct BenchResult {
     double p95_error = 0.0;
     double failure_rate = 0.0;
     std::vector<std::int64_t> values;
+    // Худшая относительная ошибка ранга каждого запуска. Для boxplot.
+    std::vector<double> run_errors;
 };
 
 class OrderStatisticBenchmark {
 public:
     OrderStatisticBenchmark(std::size_t size, SamplePattern pattern, std::uint64_t seed);
+    explicit OrderStatisticBenchmark(BenchmarkSample sample);
+
+    static const char* pattern_name(SamplePattern pattern);
+    static BenchmarkSample make_sample(std::size_t size, SamplePattern pattern, std::uint64_t seed);
 
     // quantiles: одна доля — одна статистика, несколько — все за один sort.
     template <typename Algorithm>
@@ -56,7 +62,6 @@ public:
                             double delta, std::uint64_t seed, std::size_t repeats) const;
 
 private:
-    static BenchmarkSample make_sample(std::size_t size, SamplePattern pattern, std::uint64_t seed);
     static std::vector<std::size_t> ranks_for(const std::vector<double>& quantiles,
                                               std::size_t size);
     static double median_ms(std::vector<double> times);
@@ -76,6 +81,54 @@ inline OrderStatisticBenchmark::OrderStatisticBenchmark(std::size_t size, Sample
      * Возвращает: ничего. Сразу строит отсортированную копию для ошибки ранга.
      */
     std::sort(sorted_.begin(), sorted_.end());
+}
+
+inline OrderStatisticBenchmark::OrderStatisticBenchmark(BenchmarkSample sample)
+    : sample_(std::move(sample)), sorted_(sample_) {
+    /*
+     * Автор: Viktor Hlyupin
+     * Принимает: sample — готовая выборка int64.
+     * Возвращает: ничего. Строит отсортированную копию для ошибки ранга.
+     */
+    if (sample_.empty()) {
+        throw std::invalid_argument("Sample size must be positive");
+    }
+    std::sort(sorted_.begin(), sorted_.end());
+}
+
+inline const char* OrderStatisticBenchmark::pattern_name(SamplePattern pattern) {
+    /*
+     * Автор: Viktor Hlyupin
+     * Принимает: pattern — вид выборки.
+     * Возвращает: короткое русское имя для таблицы и графика.
+     */
+    switch (pattern) {
+    case SamplePattern::Random:
+        return "случайный";
+    case SamplePattern::Ascending:
+        return "по возрастанию";
+    case SamplePattern::Descending:
+        return "по убыванию";
+    case SamplePattern::AlmostSorted:
+        return "почти отсортированный";
+    case SamplePattern::ManyDuplicates:
+        return "много повторов";
+    case SamplePattern::AllEqual:
+        return "все равны";
+    case SamplePattern::TwoValuesBalanced:
+        return "два значения поровну";
+    case SamplePattern::TwoValuesSkewed:
+        return "два значения, перекос";
+    case SamplePattern::UpThenDown:
+        return "вверх и вниз";
+    case SamplePattern::FullInt64:
+        return "весь int64";
+    case SamplePattern::SameHighBytes:
+        return "общие старшие байты";
+    case SamplePattern::LowByteOnly:
+        return "младший байт";
+    }
+    throw std::invalid_argument("Unknown sample pattern");
 }
 
 template <typename Algorithm>
@@ -125,6 +178,7 @@ BenchResult OrderStatisticBenchmark::approximate(Algorithm& algorithm,
     std::vector<double> errors;
     std::size_t failed = 0;
     BenchResult result;
+    result.run_errors.reserve(repeats);
 
     for (std::size_t run = 0; run < repeats; ++run) {
         BenchmarkSample copy = sample_;
@@ -134,12 +188,15 @@ BenchResult OrderStatisticBenchmark::approximate(Algorithm& algorithm,
         times.push_back(std::chrono::duration<double, std::milli>(stop - start).count());
 
         bool bad = false;
+        double worst = 0.0;
         for (std::size_t i = 0; i < found.size() && i < ranks.size(); ++i) {
             const double relative =
                 static_cast<double>(rank_miss(sorted_, *found[i], ranks[i])) / n;
             errors.push_back(relative);
+            worst = std::max(worst, relative);
             bad = bad || relative > eps;
         }
+        result.run_errors.push_back(worst);
         failed += bad ? 1 : 0;
     }
 

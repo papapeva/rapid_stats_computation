@@ -13,6 +13,8 @@ algo/approx_median.hpp              приближённая медиана
 algo/floyd_rivest.hpp               точный Floyd–Rivest
 algo/random_sampling.hpp            приближённая случайная выборка
 bench/order_statistic_benchmark.hpp замер времени и ошибки ранга
+bench/algorithm_catalog.hpp         запуск одного алгоритма по имени
+bench/bench_report.cpp              таблица, графики и короткие примеры
 check_function_comments.py          комментарий в теле функции
 CMakeLists.txt                      сборка
 AGENTS.md                           правила для агентов
@@ -221,3 +223,24 @@ const auto result = benchmark.approximate(algorithm, {0.5}, 0.05, 0.05, 1, 11);
 cmake --build build --target bench_floyd_rivest
 ./build/bench_floyd_rivest
 ```
+
+Готовый массив передаётся конструктору `OrderStatisticBenchmark(sample)` или функциям каталога `rapid_stats::run_exact` и `rapid_stats::run_approximate` из `bench/algorithm_catalog.hpp`. Имена: `bfprt`, `radix`, `partial`, `adaptive`, `floyd`, `multiple`, `nth`, `range`, `sampling`, `approx_median`.
+
+## Отчёт скоростей
+
+`bench_report` гоняет все алгоритмы на одних и тех же выборках и пишет `report.html` в текущий каталог. В файле таблица медианного времени и графики: для точных алгоритмов время от размера по каждому виду массива, для приближённых на случайном массиве — время от размера, boxplot ошибки ранга, доля неудач и диаграмма «время — точность». Цвет алгоритма на всех графиках один.
+
+В отчёт не входит `ctest`: длины `10^4`, `3·10^4`, `10^5`, `3·10^5`, пять повторов на точку, boxplot — 50 запусков при `n = 10^4`. Квантили всегда `0, 0.01, 0.25, 0.5, 0.75, 0.99, 1`. Для приближённых в таблице `eps = 0.05`, `delta = 0.05`. Точки `10^6` и больше в обычный отчёт не входят.
+
+```text
+cmake --build build --target bench_report
+./build/bench_report
+./build/bench_report run floyd --pattern random --size 100000
+./build/bench_report run range --pattern many_duplicates --size 20000 --eps 0.05
+./build/bench_report check
+./build/bench_report check floyd
+```
+
+`run` печатает одну строку: медиана миллисекунд, для приближённого ещё `p95` и доля неудач. `check` гоняет алгоритм на отдельных маленьких примерах: короткий массив, повторы, отрицательные числа, один квантиль `0.75`. Это проверка ответов, не график.
+
+Имена выборок для `--pattern`: `random`, `ascending`, `descending`, `almost_sorted`, `many_duplicates`, `all_equal`, `two_balanced`, `two_skewed`, `up_then_down`, `full_int64`, `same_high_bytes`, `low_byte_only`. Дополнительные флаги: `--size`, `--eps`, `--delta`, `--seed`, `--repeats`.

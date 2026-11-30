@@ -28,6 +28,13 @@ add_executable(bench_floyd_rivest
 target_include_directories(bench_floyd_rivest PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/algo)
 target_link_libraries(bench_floyd_rivest PRIVATE rapid_stats Threads::Threads)
 
+add_executable(bench_report
+    ${CMAKE_CURRENT_SOURCE_DIR}/bench/bench_report.cpp)
+target_include_directories(bench_report PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/algo
+    ${CMAKE_CURRENT_SOURCE_DIR}/bench)
+target_link_libraries(bench_report PRIVATE rapid_stats Threads::Threads)
+
 add_executable(bench_exact_algorithms
     ${CMAKE_CURRENT_SOURCE_DIR}/bench/bench_exact_algorithms.cpp)
 target_include_directories(bench_exact_algorithms PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/algo)
@@ -73,7 +80,9 @@ set(FORMAT_FILES ${CHECKED_HEADERS}
     ${CMAKE_CURRENT_SOURCE_DIR}/bench/order_statistic_benchmark.hpp
     ${CMAKE_CURRENT_SOURCE_DIR}/bench/bench_floyd_rivest.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/bench/bench_exact_algorithms.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/bench/bench_approximate_algorithms.cpp)
+    ${CMAKE_CURRENT_SOURCE_DIR}/bench/bench_approximate_algorithms.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/bench/algorithm_catalog.hpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/bench/bench_report.cpp)
 
 find_program(CLANG_FORMAT_EXE NAMES clang-format-18 clang-format)
 find_program(CLANG_TIDY_EXE NAMES clang-tidy)
