@@ -11,10 +11,16 @@
 #include <random>
 #include <stdexcept>
 #include <type_traits>
+#include <utility>
 #include <vector>
 
 namespace rapid_stats {
 
+/*
+ * RangeQuickselect: возвращает значение, чей ранг лежит в [k - h, k + h], h = floor(eps * n).
+ * Ранний выход, если вся часть или блок равных опоре пересекает допустимый интервал.
+ * Несколько рангов обрабатываются по возрастанию без сдвига найденных позиций.
+ */
 template <typename Container>
 class RangeQuickselect : public ApproximateOrderStatisticAlgorithm<Container> {
 public:
@@ -31,53 +37,89 @@ public:
                                     typename std::iterator_traits<iterator>::iterator_category>,
                   "RangeQuickselect requires random-access iterators");
 
+    std::vector<iterator> sort_one(Container& data, std::size_t rank, double eps, double delta,
+                                   std::uint64_t seed) {
+        /*
+         * Автор: Tatiana Pechnikova
+         * Принимает: data — выборка, rank — ранг от 1 до n, eps — допуск (доля n), delta — не используется, seed — зерно.
+         * Возвращает: вектор из одного итератора с допустимым рангом.
+         */
+        return sort(data, std::vector<std::size_t>{rank}, eps, delta, seed);
+    }
+
     std::vector<iterator> sort(Container& data, const std::vector<std::size_t>& ranks, double eps,
                                [[maybe_unused]] double delta, std::uint64_t seed) override {
         /*
-         * Автор: Viktor Hlyupin
-         * Принимает: data — выборка, ranks — ранги от 1 до n, eps — доля n, delta — вероятность ошибки, seed — зерно.
-         * Возвращает: итераторы статистик в порядке ranks. Пустой запрос не меняет массив.
+         * Автор: Tatiana Pechnikova
+         * Принимает: data — выборка, ranks — ранги от 1 до n, eps — допуск (доля n), delta — не используется, seed — зерно.
+         * Возвращает: итераторы на допустимые ранги в порядке ranks.
          */
         partitions_ = 0;
         comparisons_ = 0;
 
-        if (eps < 0.0 || eps > 1.0) {
+        if (data.empty()) {
+            throw std::invalid_argument("Array must not be empty");
+        }
+        if (!(eps >= 0.0 && eps <= 1.0)) { // отсекает и NaN
             throw std::invalid_argument("eps must be in range [0, 1]");
         }
 
-        if (ranks.empty()) {
-            return {};
-        }
-
         const std::size_t n = data.size();
-        std::vector<Target> targets;
-        targets.reserve(ranks.size());
-        for (std::size_t index = 0; index < ranks.size(); ++index) {
-            const std::size_t rank = ranks[index];
-            if (rank == 0 || rank > n) {
-                throw std::out_of_range("Rank must be in range [1, n]");
-            }
-            targets.push_back(Target{rank - 1, index});
-        }
+        const iterator begin = std::begin(data);
 
         if constexpr (std::is_floating_point_v<value_type>) {
             /*
-             * Автор: Viktor Hlyupin
-             * Принимает: ветвь для вещественного типа.
-             * Возвращает: ничего; неконечные числа отклоняются до перестановок.
+             * Автор: Tatiana Pechnikova
+             * Принимает: data — контейнер.
+             * Возвращает: ничего.
              */
-            for (auto it = std::begin(data); it != std::end(data); ++it) {
+            const iterator end = std::end(data);
+            for (iterator it = begin; it != end; ++it) {
                 if (!std::isfinite(*it)) {
                     throw std::invalid_argument("Array must contain only finite numbers");
                 }
             }
         }
 
-        std::sort(targets.begin(), targets.end());
+        std::vector<std::pair<std::size_t, std::size_t>> order; // (ранг с нуля, номер в запросе)
+        order.reserve(ranks.size());
+        for (std::size_t i = 0; i < ranks.size(); ++i) {
+            if (ranks[i] == 0 || ranks[i] > n) {
+                throw std::out_of_range("Rank must be in range [1, n]");
+            }
+            order.emplace_back(ranks[i] - 1, i);
+        }
+        std::sort(order.begin(), order.end());
 
-        std::vector<iterator> result(ranks.size());
+        if (order.empty()) {
+            return {};
+        }
+
+        const std::size_t h = tolerance(n, eps);
         std::mt19937_64 rng(seed);
-        select_many(data, 0, n - 1, targets, 0, targets.size(), result, rng);
+
+        std::vector<iterator> result(ranks.size(), begin);
+        const std::size_t last_target = order.back().first;
+
+        // «Закреплённый» отрезок позиций [run.lt, run.gt] с одним значением, чей ранг
+        // допустим. Последующие поиски его не трогают.
+        bool have_run = false;
+        PartitionResult run{0, 0};
+
+        for (const auto& [target, original_index] : order) {
+            // Допустимые позиции [a, b] (с нуля), без переполнения.
+            const std::size_t a = h >= target ? 0 : target - h;
+            const std::size_t b = (n - 1 - target) <= h ? n - 1 : target + h;
+
+            // Ранги идут по возрастанию, поэтому прежний отрезок мог уже подойти.
+            if (!(have_run && run.lt <= b && a <= run.gt)) {
+                const std::size_t lo = have_run ? run.gt + 1 : 0;
+                run = select_run(begin, lo, n - 1, a, b, rng, target != last_target);
+                have_run = true;
+            }
+            // Позиция внутри отрезка и внутри [a, b]: и значение, и позиция допустимы.
+            result[original_index] = begin + static_cast<difference_type>(std::max(run.lt, a));
+        }
         return result;
     }
 
@@ -94,27 +136,12 @@ public:
         /*
          * Автор: Tatiana Pechnikova
          * Принимает: ничего.
-         * Возвращает: число сравнений с опорным элементом за последний вызов sort().
+         * Возвращает: число сравнений значений за последний вызов sort().
          */
         return comparisons_;
     }
 
 private:
-    // Нулевой ранг и индекс этого ранга в исходном запросе.
-    struct Target {
-        std::size_t rank;
-        std::size_t origin;
-
-        bool operator<(const Target& other) const {
-            /*
-             * Автор: Viktor Hlyupin
-             * Принимает: other — другая пара из нулевого ранга и индекса запроса.
-             * Возвращает: истину, если эта пара идёт раньше other.
-             */
-            return rank < other.rank || (rank == other.rank && origin < other.origin);
-        }
-    };
-
     struct PartitionResult {
         std::size_t lt;
         std::size_t gt;
@@ -123,121 +150,116 @@ private:
     std::uint64_t partitions_ = 0;
     std::uint64_t comparisons_ = 0;
 
-    std::size_t random_index(std::size_t lo, std::size_t hi, std::mt19937_64& rng) {
+    static value_type& at(iterator first, std::size_t i) {
+        /*
+         * Автор: Tatiana Pechnikova
+         * Принимает: first — начало массива, i — индекс.
+         * Возвращает: ссылку на элемент.
+         */
+        return first[static_cast<difference_type>(i)];
+    }
+
+    static std::size_t tolerance(std::size_t n, double eps) {
+        /*
+         * Автор: Tatiana Pechnikova
+         * Принимает: n — размер массива, eps — допуск от 0 до 1.
+         * Возвращает: целый допуск h = floor(eps * n), не больше n. Округление вниз не позволяет превысить заданную долю eps.
+         */
+        const double scaled = std::floor(eps * static_cast<double>(n));
+        if (scaled >= static_cast<double>(n)) {
+            return n;
+        }
+        return static_cast<std::size_t>(scaled);
+    }
+
+    static std::size_t random_index(std::size_t lo, std::size_t hi, std::mt19937_64& rng) {
         /*
          * Автор: Tatiana Pechnikova
          * Принимает: lo и hi — границы диапазона включительно, rng — генератор.
-         * Возвращает: случайный индекс из [lo, hi].
+         * Возвращает: равномерно выбранный индекс из [lo, hi]. Отбраковка вместо std::uniform_int_distribution делает результат одинаковым на любой платформе.
          */
-        std::uniform_int_distribution<std::size_t> dist(lo, hi);
-        return dist(rng);
+        const std::uint64_t span = static_cast<std::uint64_t>(hi - lo) + 1;
+        if (span == 0) {
+            return lo + static_cast<std::size_t>(rng());
+        }
+        const std::uint64_t threshold = (std::uint64_t{0} - span) % span;
+        while (true) {
+            const std::uint64_t x = rng();
+            if (x >= threshold) {
+                return lo + static_cast<std::size_t>(x % span);
+            }
+        }
     }
 
-    PartitionResult partition3(Container& data, std::size_t lo, std::size_t hi,
+    PartitionResult partition3(iterator first, std::size_t lo, std::size_t hi,
                                const value_type& pivot) {
         /*
          * Автор: Tatiana Pechnikova
-         * Принимает: data, lo, hi — границы диапазона, pivot — опорное значение.
+         * Принимает: first — начало массива, lo, hi — границы, pivot — опорное значение из A[lo..hi].
          * Возвращает: границы блока элементов, равных pivot.
          */
-        auto begin = std::begin(data);
         std::size_t lt = lo;
         std::size_t i = lo;
         std::size_t gt = hi;
+        std::uint64_t c = 0;
 
         while (i <= gt) {
-            ++comparisons_;
-            if (*(begin + static_cast<difference_type>(i)) < pivot) {
-                std::iter_swap(begin + static_cast<difference_type>(lt),
-                               begin + static_cast<difference_type>(i));
+            ++c;
+            if (at(first, i) < pivot) {
+                std::swap(at(first, lt), at(first, i));
                 ++lt;
                 ++i;
             } else {
-                ++comparisons_;
-                if (*(begin + static_cast<difference_type>(i)) > pivot) {
-                    std::iter_swap(begin + static_cast<difference_type>(i),
-                                   begin + static_cast<difference_type>(gt));
+                ++c;
+                if (at(first, i) > pivot) {
+                    // gt не уходит ниже lo: сам элемент-опора остаётся в [lt, gt].
+                    std::swap(at(first, i), at(first, gt));
                     --gt;
                 } else {
                     ++i;
                 }
             }
         }
+        comparisons_ += c;
         return {lt, gt};
     }
 
-    void record(Container& data, const std::vector<Target>& targets, std::size_t target_begin,
-                std::size_t target_end, std::vector<iterator>& result) const {
+    PartitionResult select_run(iterator first, std::size_t lo, std::size_t hi, std::size_t a,
+                               std::size_t b, std::mt19937_64& rng, bool more_ranks) {
         /*
-         * Автор: Viktor Hlyupin
-         * Принимает: data, срез targets [target_begin, target_end) и result.
-         * Возвращает: ничего; для каждого ранга среза записывает итератор на его позицию.
+         * Автор: Tatiana Pechnikova
+         * Принимает: first — начало массива, lo, hi — границы; a, b — допустимые позиции (a <= b); rng — генератор; more_ranks — будут ли ещё запросы после этого.
+         * Возвращает: отрезок позиций с допустимым значением, пересекающийся с [a, b].
          */
-        const auto begin = std::begin(data);
-        for (std::size_t index = target_begin; index < target_end; ++index) {
-            result[targets[index].origin] =
-                begin + static_cast<difference_type>(targets[index].rank);
-        }
-    }
-
-    void select_many(Container& data, std::size_t lo, std::size_t hi,
-                     const std::vector<Target>& targets, std::size_t target_begin,
-                     std::size_t target_end, std::vector<iterator>& result, std::mt19937_64& rng) {
-        /*
-         * Автор: Viktor Hlyupin
-         * Принимает: data, границы [lo, hi], отсортированные targets, их срез, result и rng.
-         * Возвращает: ничего; закрывает ранги внутри блока равных и ищет остальные слева и справа.
-         */
-        while (target_begin < target_end && lo <= hi) {
-            if (lo == hi) {
-                record(data, targets, target_begin, target_end, result);
-                return;
+        while (true) {
+            // Вся оставшаяся часть допустима: подходит любой её элемент.
+            if (a <= lo && hi <= b) {
+                if (more_ranks && lo < hi) {
+                    // Первый элемент должен стать точным минимумом части, иначе
+                    // следующие поиски (правее lo) потеряли бы порядок относительно него.
+                    auto begin_it = first + static_cast<difference_type>(lo);
+                    auto end_it = first + static_cast<difference_type>(hi) + 1;
+                    std::iter_swap(begin_it, std::min_element(begin_it, end_it));
+                    comparisons_ += hi - lo;
+                }
+                return {lo, lo};
             }
 
-            const value_type pivot =
-                *(std::begin(data) + static_cast<difference_type>(random_index(lo, hi, rng)));
-            const PartitionResult part = partition3(data, lo, hi, pivot);
+            const std::size_t pivot_index = random_index(lo, hi, rng);
+            const value_type pivot = at(first, pivot_index);
+
+            const PartitionResult part = partition3(first, lo, hi, pivot);
             ++partitions_;
 
-            const auto left_end_it = std::lower_bound(
-                targets.begin() + static_cast<difference_type>(target_begin),
-                targets.begin() + static_cast<difference_type>(target_end), Target{part.lt, 0});
-            const auto right_begin_it =
-                std::upper_bound(targets.begin() + static_cast<difference_type>(target_begin),
-                                 targets.begin() + static_cast<difference_type>(target_end),
-                                 Target{part.gt, std::numeric_limits<std::size_t>::max()});
-            const std::size_t left_end = static_cast<std::size_t>(left_end_it - targets.begin());
-            const std::size_t right_begin =
-                static_cast<std::size_t>(right_begin_it - targets.begin());
+            // Блок равных опоре пересекает [a, b]: возвращаем опорное значение.
+            if (part.lt <= b && a <= part.gt) {
+                return part;
+            }
 
-            // Ранги внутри [lt, gt] уже стоят на местах. Один блок равных закрывает их все.
-            record(data, targets, left_end, right_begin, result);
-
-            const bool has_left = target_begin < left_end;
-            const bool has_right = right_begin < target_end;
-            if (has_left && has_right) {
-                // Меньшая часть рекурсией, большая — циклом, поэтому стек O(log n).
-                const std::size_t left_count = part.lt - lo;
-                const std::size_t right_count = hi - part.gt;
-                if (left_count < right_count) {
-                    select_many(data, lo, part.lt - 1, targets, target_begin, left_end, result,
-                                rng);
-                    lo = part.gt + 1;
-                    target_begin = right_begin;
-                } else {
-                    select_many(data, part.gt + 1, hi, targets, right_begin, target_end, result,
-                                rng);
-                    hi = part.lt - 1;
-                    target_end = left_end;
-                }
-            } else if (has_left) {
-                hi = part.lt - 1;
-                target_end = left_end;
-            } else if (has_right) {
+            if (part.gt < a) {
                 lo = part.gt + 1;
-                target_begin = right_begin;
             } else {
-                return;
+                hi = part.lt - 1;
             }
         }
     }

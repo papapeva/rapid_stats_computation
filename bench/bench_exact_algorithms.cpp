@@ -1,6 +1,7 @@
 #include "bfprt.hpp"
 #include "order_statistic_benchmark.hpp"
 #include "partial_quicksort.hpp"
+#include "quickselect_adaptive.hpp"
 #include "radix_select.hpp"
 
 #include <algorithm>
@@ -73,21 +74,27 @@ bool run_case(const SampleCase& sample) {
     /*
      * Автор: Viktor Hlyupin
      * Принимает: sample — вид выборки, квантили и число запусков.
-     * Возвращает: истину, если BFPRT, Radix Select и Partial Quicksort совпали с nth_element.
+     * Возвращает: истину, если все алгоритмы совпали с nth_element.
      */
     rapid_stats::OrderStatisticBenchmark benchmark(sample.size, sample.pattern, 1);
     NthElementSelect<rapid_stats::BenchmarkSample> baseline;
     rapid_stats::BfprtAlgorithm<rapid_stats::BenchmarkSample> bfprt;
     rapid_stats::RadixSelectAlgorithm<rapid_stats::BenchmarkSample> radix;
     rapid_stats::PartialQuicksortAlgorithm<rapid_stats::BenchmarkSample> partial;
+    rapid_stats::QuickselectAdaptive<rapid_stats::BenchmarkSample> adaptive;
 
     const auto reference = benchmark.exact(baseline, sample.quantiles, sample.repeats);
     std::cout << sample.name << ", n = " << sample.size << "\n";
+
     const bool bfprt_ok = report("bfprt              ", bfprt, benchmark, sample, reference.values);
     const bool radix_ok = report("radix_select       ", radix, benchmark, sample, reference.values);
     const bool partial_ok =
         report("partial_quicksort  ", partial, benchmark, sample, reference.values);
-    const bool ok = bfprt_ok && radix_ok && partial_ok;
+    const bool adaptive_ok =
+        report("quickselect_adaptive", adaptive, benchmark, sample, reference.values);
+
+    const bool ok = bfprt_ok && radix_ok && partial_ok && adaptive_ok;
+
     std::cout << "  nth_element        " << reference.median_ms << " мс\n  "
               << (ok ? "значения совпали" : "значения разошлись") << "\n";
     return ok;
@@ -99,7 +106,7 @@ int main() {
     /*
      * Автор: Viktor Hlyupin
      * Принимает: ничего.
-     * Возвращает: 0, если ответы трёх точных алгоритмов совпали с nth_element.
+     * Возвращает: 0, если ответы всех точных алгоритмов совпали с nth_element.
      */
     const std::vector<double> quantiles = {0, 0.01, 0.25, 0.5, 0.75, 0.99, 1};
     const SampleCase cases[] = {
