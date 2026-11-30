@@ -11,6 +11,8 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
+find_package(Threads REQUIRED)
+
 add_library(rapid_stats INTERFACE)
 add_library(rapid_stats::rapid_stats ALIAS rapid_stats)
 target_include_directories(rapid_stats INTERFACE ${CMAKE_CURRENT_SOURCE_DIR})
@@ -24,7 +26,7 @@ set(CHECKED_HEADERS ${ALGORITHM_HEADERS})
 add_executable(bench_floyd_rivest
     ${CMAKE_CURRENT_SOURCE_DIR}/bench/bench_floyd_rivest.cpp)
 target_include_directories(bench_floyd_rivest PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/algo)
-target_link_libraries(bench_floyd_rivest PRIVATE rapid_stats)
+target_link_libraries(bench_floyd_rivest PRIVATE rapid_stats Threads::Threads)
 
 add_executable(bench_exact_algorithms
     ${CMAKE_CURRENT_SOURCE_DIR}/bench/bench_exact_algorithms.cpp)

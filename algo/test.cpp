@@ -166,11 +166,22 @@ int main() {
             source,
             reference);
 
-        // Random Sampling: приближённый алгоритм.
-        RandomSamplingAlgorithm<Data> random_sampling;
+        // Random Sampling с точным добором Floyd–Rivest.
+        RandomSamplingAlgorithm<Data> random_sampling(&floyd_rivest);
         test_approximate_algorithm(
             "RandomSamplingAlgorithm",
             random_sampling,
+            source,
+            reference,
+            0.1,   // eps
+            0.05,  // delta
+            42);   // seed
+
+        // Тот же алгоритм, точный добор — nth_element.
+        RandomSamplingAlgorithm<Data> random_sampling_2;
+        test_approximate_algorithm(
+            "RandomSamplingAlgorithm",
+            random_sampling_2,
             source,
             reference,
             0.1,   // eps
