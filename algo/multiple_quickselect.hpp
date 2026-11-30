@@ -4,20 +4,20 @@
 
 #include <algorithm>
 #include <cmath>
+#include <condition_variable>
 #include <cstddef>
 #include <cstdint>
+#include <exception>
 #include <iterator>
+#include <mutex>
 #include <optional>
+#include <queue>
 #include <random>
 #include <stdexcept>
+#include <thread>
 #include <type_traits>
 #include <utility>
 #include <vector>
-#include <condition_variable>
-#include <exception>
-#include <mutex>
-#include <queue>
-#include <thread>
 
 namespace rapid_stats {
 
@@ -99,7 +99,7 @@ public:
         std::mt19937_64 rng(seed);
 
         // Начальная задача помещается в явный стек.
-                // Начальная задача помещается в очередь.
+        // Начальная задача помещается в очередь.
         struct Frame {
             std::size_t lo;
             std::size_t hi;
@@ -122,6 +122,11 @@ public:
 
         // Обработка одной задачи.
         auto process_task = [&](const Frame& frame) {
+            /*
+             * Автор: Valeriya Sokolova
+             * Принимает: frame — границы отрезка и запросов.
+             * Возвращает: дочерние задачи для левой и правой частей.
+             */
             const std::size_t lo = frame.lo;
             const std::size_t hi = frame.hi;
             const std::size_t b = frame.begin;
@@ -156,12 +161,22 @@ public:
             const auto u_it = std::lower_bound(queries.begin() + static_cast<std::ptrdiff_t>(b),
                                                queries.begin() + static_cast<std::ptrdiff_t>(e),
                                                lt + 1, [](const Query& query, std::size_t rank) {
+                                                   /*
+                                                    * Автор: Valeriya Sokolova
+                                                    * Принимает: query — запрос и rank — граница.
+                                                    * Возвращает: истину, если ранг запроса меньше границы.
+                                                    */
                                                    return query.rank < rank;
                                                });
 
             const auto v_it = std::upper_bound(queries.begin() + static_cast<std::ptrdiff_t>(b),
                                                queries.begin() + static_cast<std::ptrdiff_t>(e),
                                                gt + 1, [](std::size_t rank, const Query& query) {
+                                                   /*
+                                                    * Автор: Valeriya Sokolova
+                                                    * Принимает: rank — граница и query — запрос.
+                                                    * Возвращает: истину, если граница меньше ранга запроса.
+                                                    */
                                                    return rank < query.rank;
                                                });
 
@@ -191,6 +206,11 @@ public:
 
         // Функция, выполняемая каждым потоком.
         auto worker = [&]() {
+            /*
+             * Автор: Valeriya Sokolova
+             * Принимает: очередь задач, захваченную этим потоком.
+             * Возвращает: ничего; обрабатывает задачи, пока очередь не опустеет.
+             */
             try {
                 while (true) {
                     Frame frame;
@@ -199,6 +219,11 @@ public:
                         std::unique_lock<std::mutex> lock(mutex);
 
                         cv.wait(lock, [&]() {
+                            /*
+                             * Автор: Valeriya Sokolova
+                             * Принимает: флаги остановки и состояние очереди.
+                             * Возвращает: истину, когда потоку можно забрать задачу или выйти.
+                             */
                             return stop || !tasks.empty() || outstanding == 0;
                         });
 
@@ -246,8 +271,7 @@ public:
         };
 
         // Основной поток + максимум три дополнительных.
-        const std::size_t extra_threads =
-            ranks.size() > 1 ? 3 : 0;
+        const std::size_t extra_threads = ranks.size() > 1 ? 3 : 0;
 
         std::vector<std::thread> workers;
         workers.reserve(extra_threads);
@@ -284,28 +308,32 @@ public:
         }
 
         if (worker_error) {
-           std::rethrow_exception(worker_error);
-       }
+            std::rethrow_exception(worker_error);
+        }
 
-       // Восстанавливаем результаты в исходном порядке ranks.
-       std::vector<value_type> result;
-       result.reserve(ranks.size());
+        // Восстанавливаем результаты в исходном порядке ranks.
+        std::vector<value_type> result;
+        result.reserve(ranks.size());
 
-       for (const std::size_t rank : ranks) {
-           const auto it = std::lower_bound(
-               queries.begin(), queries.end(), rank,
-               [](const Query& query, std::size_t value) {
-                   return query.rank < value;
-               });
+        for (const std::size_t rank : ranks) {
+            const auto it = std::lower_bound(queries.begin(), queries.end(), rank,
+                                             [](const Query& query, std::size_t value) {
+                                                 /*
+                    * Автор: Valeriya Sokolova
+                    * Принимает: query — запрос и value — искомый ранг.
+                    * Возвращает: истину, если ранг запроса меньше искомого.
+                    */
+                                                 return query.rank < value;
+                                             });
 
-           if (it == queries.end() || it->rank != rank || !it->value) {
-               throw std::logic_error("Failed to find requested order statistic");
-           }
+            if (it == queries.end() || it->rank != rank || !it->value) {
+                throw std::logic_error("Failed to find requested order statistic");
+            }
 
-           result.push_back(*it->value);
-       }
+            result.push_back(*it->value);
+        }
 
-       return result;
+        return result;
     }
 
 private:

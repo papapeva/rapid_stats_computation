@@ -80,8 +80,7 @@ void test_approximate_algorithm(
     const Data& reference,
     double eps,
     double delta,
-    std::uint64_t seed,
-    rapid_stats::ExactOrderStatisticAlgorithm<Data>* exact_algorithm = nullptr)
+    std::uint64_t seed)
 {
     Data data = source;
     const auto result = algorithm.sort(data, ranks, eps, delta, seed);
@@ -157,8 +156,7 @@ int main() {
 
     const Data source = make_data(data_size, data_seed);
     const Data reference = make_reference(source);
-    rapid_stats::FloydRivestSelect<std::vector<int>> exact;
-    
+
     try {
         // Floyd–Rivest: точный алгоритм.
         FloydRivestSelect<Data> floyd_rivest;
@@ -168,9 +166,8 @@ int main() {
             source,
             reference);
 
-        // Random Sampling: приближённый алгоритм.
-        // С передачей точного алгоса
-        RandomSamplingAlgorithm<Data> random_sampling;
+        // Random Sampling с точным добором Floyd–Rivest.
+        RandomSamplingAlgorithm<Data> random_sampling(&floyd_rivest);
         test_approximate_algorithm(
             "RandomSamplingAlgorithm",
             random_sampling,
@@ -178,14 +175,13 @@ int main() {
             reference,
             0.1,   // eps
             0.05,  // delta
-            42,    // seed
-            &exact);   
-        
-        // Без передачи точного алгоса  
+            42);   // seed
+
+        // Тот же алгоритм, точный добор — nth_element.
         RandomSamplingAlgorithm<Data> random_sampling_2;
         test_approximate_algorithm(
             "RandomSamplingAlgorithm",
-            random_sampling,
+            random_sampling_2,
             source,
             reference,
             0.1,   // eps

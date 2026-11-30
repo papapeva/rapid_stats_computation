@@ -1,5 +1,6 @@
 #pragma once
 
+#include "detail/thread_limit.hpp"
 #include "order_statistic_algorithm.hpp"
 
 #include <algorithm>
@@ -23,9 +24,19 @@ class RandomSamplingAlgorithm : public ApproximateOrderStatisticAlgorithm<Contai
 public:
     using iterator = typename ApproximateOrderStatisticAlgorithm<Container>::iterator;
     using value_type = typename std::iterator_traits<iterator>::value_type;
+    using exact_algorithm_type = ExactOrderStatisticAlgorithm<std::vector<value_type>>;
+
+    explicit RandomSamplingAlgorithm(exact_algorithm_type* exact_algorithm = nullptr)
+        : exact_algorithm_(exact_algorithm) {
+        /*
+         * Автор: Valeriya Sokolova
+         * Принимает: exact_algorithm — точный алгоритм для добора на копии, либо nullptr.
+         * Возвращает: алгоритм случайной выборки.
+         */
+    }
 
     std::vector<iterator> sort(Container& data, const std::vector<std::size_t>& ranks, double eps,
-                               double delta, std::uint64_t seed, ExactOrderStatisticAlgorithm<Container>* exact_algorithm = nullptr) override {
+                               double delta, std::uint64_t seed) override {
         /*
          * Автор: Valeriya Sokolova
          * Принимает: data — выборка, ranks — ранги от 1 до n, eps — доля n, delta — вероятность ошибки, seed — зерно.
@@ -65,9 +76,14 @@ public:
         // Обработка одного ранга.
         // Каждая задача получает собственный генератор случайных чисел.
         auto process_rank = [&](std::size_t i) {
+            /*
+             * Автор: Valeriya Sokolova
+             * Принимает: i — индекс запрошенного ранга.
+             * Возвращает: ничего; записывает итератор результата в свою позицию.
+             */
             std::mt19937_64 rng(seed + static_cast<std::uint64_t>(i));
 
-            const value_type selected = sample(values, ranks[i], eps, delta, rng, exact_algorithm);
+            const value_type selected = sample(values, ranks[i], eps, delta, rng, exact_algorithm_);
 
             iterator found = std::begin(data);
             const iterator end = std::end(data);
@@ -100,6 +116,11 @@ public:
             if (detail::try_acquire_thread(active_threads, max_additional_threads)) {
                 try {
                     workers.emplace_back([&, i]() {
+                        /*
+                         * Автор: Valeriya Sokolova
+                         * Принимает: i — индекс ранга, закреплённый за этим потоком.
+                         * Возвращает: ничего; считает ранг и освобождает разрешение на поток.
+                         */
                         try {
                             process_rank(i);
                         } catch (...) {
@@ -164,10 +185,11 @@ private:
     }
 
     static value_type sample(const std::vector<value_type>& values, std::size_t rank, double eps,
-                             double delta, std::mt19937_64& rng, ExactOrderStatisticAlgorithm<std::vector<value_type>>* exact_algorithm) {
+                             double delta, std::mt19937_64& rng,
+                             exact_algorithm_type* exact_algorithm) {
         /*
          * Автор: Valeriya Sokolova
-         * Принимает: values — копия выборки, rank — ранг от 1 до n, eps — доля n, delta — вероятность ошибки, rng — генератор.
+         * Принимает: values — копия выборки, rank — ранг от 1 до n, eps — доля n, delta — вероятность ошибки, rng — генератор, exact_algorithm — точный добор либо nullptr.
          * Возвращает: значение порядковой статистики.
          */
         const std::size_t n = values.size();
@@ -180,13 +202,12 @@ private:
 
         if (!std::isfinite(raw_m) || raw_m >= static_cast<long double>(n)) {
             std::vector<value_type> working = values;
-            
+
             if (exact_algorithm != nullptr) {
-                return *exact_algorithm->sort(working, {rank + 1})[0];
+                return *exact_algorithm->sort(working, {rank})[0];
             }
 
-            // Если алгоритм не передан:
-            return exact_at(working, rank);
+            return exact_at(working, index);
         }
 
         const std::size_t m = static_cast<std::size_t>(std::ceil(raw_m));
@@ -197,13 +218,12 @@ private:
 
         if (m >= n) {
             std::vector<value_type> working = values;
-            
+
             if (exact_algorithm != nullptr) {
-                return *exact_algorithm->sort(working, {rank + 1})[0];
+                return *exact_algorithm->sort(working, {rank})[0];
             }
 
-            // Если алгоритм не передан:
-            return exact_at(working, rank);
+            return exact_at(working, index);
         }
 
         const long double raw_j =
@@ -233,9 +253,10 @@ private:
             return *exact_algorithm->sort(picked, {j})[0];
         }
 
-        // Если алгоритм не передан:
         return exact_at(picked, j - 1);
     }
+
+    exact_algorithm_type* exact_algorithm_ = nullptr;
 };
 
 } // namespace rapid_stats

@@ -1,40 +1,21 @@
 #pragma once
 
+#include "detail/thread_limit.hpp"
 #include "order_statistic_algorithm.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <exception>
 #include <iterator>
 #include <stdexcept>
+#include <thread>
 #include <utility>
 #include <vector>
-#include <atomic>
-#include <thread>
-#include <exception>
 
 namespace rapid_stats {
 
 namespace detail {
-
-bool try_acquire_thread(std::atomic<int>& active_threads, int max_threads) {
-    int current = active_threads;
-
-    while (current < max_threads) {
-        if (active_threads.compare_exchange_weak(current, current + 1)) {
-            return true;
-        }
-    }
-
-    return false;
-}
-
-void release_thread(std::atomic<int>& active_threads) {
-    int current = active_threads;
-
-    while (!active_threads.compare_exchange_weak(current, current - 1)) {
-    }
-}
 
 // Границы диапазона элементов, эквивалентных опорному.
 struct Partition {
@@ -125,8 +106,8 @@ Partition floyd_rivest_select(std::vector<T>& data, std::size_t left, std::size_
 template <typename T, typename Compare>
 void select_multiple(std::vector<T>& data, const std::vector<std::size_t>& indexes,
                      std::size_t index_begin, std::size_t index_end, std::size_t left,
-                     std::size_t right, Compare comp,
-                     std::atomic<int>& active_threads, int max_additional_threads) {
+                     std::size_t right, Compare comp, std::atomic<int>& active_threads,
+                     int max_additional_threads) {
     /*
      * Автор: Valeriya Sokolova
      * Принимает: data — элементы, indexes — нулевые ранги, границы рангов и диапазона, comp — сравнение.
@@ -153,25 +134,27 @@ void select_multiple(std::vector<T>& data, const std::vector<std::size_t>& index
     const std::size_t right_index_begin =
         static_cast<std::size_t>(first_after_equal - indexes.begin());
 
-    const bool has_left =
-        left < partition.equal_begin && index_begin < left_index_end;
+    const bool has_left = left < partition.equal_begin && index_begin < left_index_end;
 
-    const bool has_right =
-        partition.equal_end < right && right_index_begin < index_end;
+    const bool has_right = partition.equal_end < right && right_index_begin < index_end;
 
     // Пробуем запустить левую ветвь в дополнительном потоке.
-    if (has_left && has_right &&
-        try_acquire_thread(active_threads, max_additional_threads)) {
+    if (has_left && has_right && try_acquire_thread(active_threads, max_additional_threads)) {
 
         std::exception_ptr worker_error = nullptr;
         std::thread worker;
 
         try {
             worker = std::thread([&]() {
+                /*
+                 * Автор: Valeriya Sokolova
+                 * Принимает: левую ветвь выбора, захваченную из текущего разбиения.
+                 * Возвращает: ничего; считает левую ветвь и освобождает разрешение на поток.
+                 */
                 try {
-                    select_multiple(data, indexes, index_begin, left_index_end,
-                                    left, partition.equal_begin - 1, comp,
-                                    active_threads, max_additional_threads);
+                    select_multiple(data, indexes, index_begin, left_index_end, left,
+                                    partition.equal_begin - 1, comp, active_threads,
+                                    max_additional_threads);
                 } catch (...) {
                     worker_error = std::current_exception();
                 }
@@ -183,13 +166,12 @@ void select_multiple(std::vector<T>& data, const std::vector<std::size_t>& index
             release_thread(active_threads);
 
             // Выполняем обе ветви последовательно.
-            select_multiple(data, indexes, index_begin, left_index_end,
-                            left, partition.equal_begin - 1, comp,
-                            active_threads, max_additional_threads);
+            select_multiple(data, indexes, index_begin, left_index_end, left,
+                            partition.equal_begin - 1, comp, active_threads,
+                            max_additional_threads);
 
-            select_multiple(data, indexes, right_index_begin, index_end,
-                            partition.equal_end + 1, right, comp,
-                            active_threads, max_additional_threads);
+            select_multiple(data, indexes, right_index_begin, index_end, partition.equal_end + 1,
+                            right, comp, active_threads, max_additional_threads);
 
             return;
         }
@@ -198,9 +180,8 @@ void select_multiple(std::vector<T>& data, const std::vector<std::size_t>& index
 
         try {
             // Правая ветвь выполняется в основном потоке.
-            select_multiple(data, indexes, right_index_begin, index_end,
-                            partition.equal_end + 1, right, comp,
-                            active_threads, max_additional_threads);
+            select_multiple(data, indexes, right_index_begin, index_end, partition.equal_end + 1,
+                            right, comp, active_threads, max_additional_threads);
         } catch (...) {
             main_error = std::current_exception();
         }
@@ -222,15 +203,13 @@ void select_multiple(std::vector<T>& data, const std::vector<std::size_t>& index
     // Если дополнительный поток не получен,
     // выполняем ветви последовательно.
     if (has_left) {
-        select_multiple(data, indexes, index_begin, left_index_end,
-                        left, partition.equal_begin - 1, comp,
-                        active_threads, max_additional_threads);
+        select_multiple(data, indexes, index_begin, left_index_end, left, partition.equal_begin - 1,
+                        comp, active_threads, max_additional_threads);
     }
 
     if (has_right) {
-        select_multiple(data, indexes, right_index_begin, index_end,
-                        partition.equal_end + 1, right, comp,
-                        active_threads, max_additional_threads);
+        select_multiple(data, indexes, right_index_begin, index_end, partition.equal_end + 1, right,
+                        comp, active_threads, max_additional_threads);
     }
 }
 
@@ -288,8 +267,8 @@ public:
         const int max_additional_threads = 3;
 
         detail::select_multiple(elements, ordered, 0, ordered.size(), 0, n - 1,
-                                detail::iterator_less<iterator>,
-                                active_threads, max_additional_threads);
+                                detail::iterator_less<iterator>, active_threads,
+                                max_additional_threads);
 
         std::vector<iterator> result;
         result.reserve(indexes.size());
