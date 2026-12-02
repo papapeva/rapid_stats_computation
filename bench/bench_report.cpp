@@ -37,6 +37,7 @@ const Algo kExact[] = {
 
 const Algo kApprox[] = {
     {"range", "#3b6ea5"},
+    {"multiple_range", "#6b5b95"},
     {"sampling", "#d97706"},
     {"approx_median", "#2f7d4a"},
 };
@@ -331,7 +332,7 @@ void usage() {
         << "patterns: random ascending descending almost_sorted many_duplicates all_equal\n"
         << "    two_balanced two_skewed up_then_down full_int64 same_high_bytes low_byte_only\n"
         << "exact: bfprt radix partial adaptive floyd multiple nth\n"
-        << "approximate: range sampling approx_median\n";
+        << "approximate: range multiple_range sampling approx_median\n";
 }
 
 std::string legend(const Algo* algos, std::size_t count) {

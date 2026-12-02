@@ -224,7 +224,7 @@ cmake --build build --target bench_floyd_rivest
 ./build/bench_floyd_rivest
 ```
 
-Готовый массив передаётся конструктору `OrderStatisticBenchmark(sample)` или функциям каталога `rapid_stats::run_exact` и `rapid_stats::run_approximate` из `bench/algorithm_catalog.hpp`. Имена: `bfprt`, `radix`, `partial`, `adaptive`, `floyd`, `multiple`, `nth`, `range`, `sampling`, `approx_median`.
+Готовый массив передаётся конструктору `OrderStatisticBenchmark(sample)` или функциям каталога `rapid_stats::run_exact` и `rapid_stats::run_approximate` из `bench/algorithm_catalog.hpp`. Имена: `bfprt`, `radix`, `partial`, `adaptive`, `floyd`, `multiple`, `nth`, `range`, `multiple_range`, `sampling`, `approx_median`.
 
 ## Отчёт скоростей
 

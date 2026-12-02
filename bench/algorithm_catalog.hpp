@@ -6,6 +6,7 @@
 #include "bfprt.hpp"
 #include "floyd_rivest.hpp"
 #include "multiple_quickselect.hpp"
+#include "multiple_range_quickselect.hpp"
 #include "order_statistic_benchmark.hpp"
 #include "partial_quicksort.hpp"
 #include "quickselect_adaptive.hpp"
@@ -143,6 +144,10 @@ inline BenchResult run_approximate(std::string_view name, const BenchmarkSample&
      * Возвращает: медиану времени, ошибку ранга и долю неудачных запусков.
      */
     OrderStatisticBenchmark benchmark(data);
+    if (name == "multiple_range") {
+        MultipleRangeQuickselect<BenchmarkSample> algorithm;
+        return benchmark.approximate(algorithm, quantiles, eps, delta, seed, repeats);
+    }
     if (name == "range") {
         RangeQuickselect<BenchmarkSample> algorithm;
         return benchmark.approximate(algorithm, quantiles, eps, delta, seed, repeats);
