@@ -70,7 +70,7 @@ std::vector<double> quantiles() {
      * Принимает: ничего.
      * Возвращает: доли Яны от минимума до максимума.
      */
-    return {0, 0.25, 0.5, 0.75, 1};
+    return {0.25};
 }
 
 bool is_exact(std::string_view name) {
@@ -385,10 +385,10 @@ std::string svg_lines(const std::vector<double>& xs, const std::vector<std::vect
      * Принимает: xs — размеры, ys — линии по алгоритмам, algos — цвета, log_x — логарифм оси n, hline — горизонталь или отрицательное, hlabel — подпись линии, ylabel — подпись оси Y.
      * Возвращает: SVG графика линий.
      */
-    const double left = 52;
-    const double top = 16;
-    const double width = 560;
-    const double height = 200;
+    const double left = 66;
+    const double top = 20;
+    const double width = 546;
+    const double height = 190;
     double ymax = hline > 0 ? hline : 0;
     for (const auto& line : ys) {
         for (const double value : line) {
@@ -406,19 +406,31 @@ std::string svg_lines(const std::vector<double>& xs, const std::vector<std::vect
     }
 
     std::ostringstream out;
-    out << "<svg viewBox=\"0 0 640 250\" role=\"img\">";
+    out << "<svg viewBox=\"0 0 640 275\" role=\"img\">";
     out << "<line x1=\"" << num(left, 1) << "\" y1=\"" << num(top, 1) << "\" x2=\"" << num(left, 1)
-        << "\" y2=\"" << num(top + height, 1) << "\" stroke=\"#e2e4e8\"/>";
+        << "\" y2=\"" << num(top + height, 1) << "\" stroke=\"#9ca3af\"/>";
     out << "<line x1=\"" << num(left, 1) << "\" y1=\"" << num(top + height, 1) << "\" x2=\""
         << num(left + width, 1) << "\" y2=\"" << num(top + height, 1) << "\" stroke=\"#e2e4e8\"/>";
 
+    for (int tick = 0; tick <= 4; ++tick) {
+        const double value = ymax * tick / 4.0;
+        const double py = top + (1.0 - tick / 4.0) * height;
+        out << "<line x1=\"" << num(left - 4, 1) << "\" y1=\"" << num(py, 1)
+            << "\" x2=\"" << num(left + width, 1) << "\" y2=\"" << num(py, 1)
+            << "\" stroke=\"#edf0f2\"/>";
+        out << "<text x=\"" << num(left - 8, 1) << "\" y=\"" << num(py + 4, 1)
+            << "\" text-anchor=\"end\" class=\"tick\">" << num(value, 2) << "</text>";
+    }
     for (std::size_t i = 0; i < xs.size(); ++i) {
         const double px = left + map_x(xs[i], xmin, xmax, log_x) * width;
         out << "<text x=\"" << num(px, 1) << "\" y=\"" << num(top + height + 18, 1)
             << "\" text-anchor=\"middle\" class=\"tick\">" << size_label(xs[i]) << "</text>";
     }
-    out << "<text x=\"14\" y=\"" << num(top + 4, 1) << "\" class=\"tick\">" << html_escape(ylabel)
-        << "</text>";
+    out << "<text x=\"" << num(left + width / 2, 1) << "\" y=\"" << num(top + height + 43, 1)
+        << "\" text-anchor=\"middle\" class=\"axis-title\">Размер массива, элементов</text>";
+    out << "<text transform=\"translate(14 " << num(top + height / 2, 1)
+        << ") rotate(-90)\" text-anchor=\"middle\" class=\"axis-title\">"
+        << html_escape(ylabel) << "</text>";
 
     if (hline >= 0) {
         const double py = top + (1.0 - map_y(hline, 0, ymax)) * height;
@@ -478,10 +490,10 @@ std::string svg_boxes(const std::vector<std::vector<double>>& errors, const Algo
      * Принимает: errors — ошибки по алгоритмам, algos — цвета, hline — допуск ε, hlabel — подпись линии.
      * Возвращает: SVG boxplot.
      */
-    const double left = 52;
-    const double top = 16;
-    const double width = 560;
-    const double height = 200;
+    const double left = 66;
+    const double top = 20;
+    const double width = 546;
+    const double height = 190;
     const std::size_t count = errors.size();
     double ymax = hline;
     for (const auto& sample : errors) {
@@ -495,7 +507,16 @@ std::string svg_boxes(const std::vector<std::vector<double>>& errors, const Algo
     }
 
     std::ostringstream out;
-    out << "<svg viewBox=\"0 0 640 250\" role=\"img\">";
+    out << "<svg viewBox=\"0 0 640 275\" role=\"img\">";
+    for (int tick = 0; tick <= 4; ++tick) {
+        const double value = ymax * tick / 4.0;
+        const double ty = top + (1.0 - tick / 4.0) * height;
+        out << "<line x1=\"" << num(left - 4, 1) << "\" y1=\"" << num(ty, 1)
+            << "\" x2=\"" << num(left + width, 1) << "\" y2=\"" << num(ty, 1)
+            << "\" stroke=\"#edf0f2\"/>";
+        out << "<text x=\"" << num(left - 8, 1) << "\" y=\"" << num(ty + 4, 1)
+            << "\" text-anchor=\"end\" class=\"tick\">" << num(value, 3) << "</text>";
+    }
     out << "<line x1=\"" << num(left, 1) << "\" y1=\"" << num(top + height, 1) << "\" x2=\""
         << num(left + width, 1) << "\" y2=\"" << num(top + height, 1) << "\" stroke=\"#e2e4e8\"/>";
     const double py = top + (1.0 - map_y(hline, 0, ymax)) * height;
@@ -504,6 +525,10 @@ std::string svg_boxes(const std::vector<std::vector<double>>& errors, const Algo
         << "\" stroke=\"#c24141\" stroke-dasharray=\"4 4\"/>";
     out << "<text x=\"" << num(left + width - 4, 1) << "\" y=\"" << num(py - 6, 1)
         << "\" text-anchor=\"end\" class=\"tick\">" << html_escape(hlabel) << "</text>";
+    out << "<text x=\"" << num(left + width / 2, 1) << "\" y=\"" << num(top + height + 43, 1)
+        << "\" text-anchor=\"middle\" class=\"axis-title\">Алгоритм</text>";
+    out << "<text transform=\"translate(14 " << num(top + height / 2, 1)
+        << ") rotate(-90)\" text-anchor=\"middle\" class=\"axis-title\">Ошибка ранга</text>";
 
     const double slot = width / static_cast<double>(count);
     for (std::size_t i = 0; i < count; ++i) {
@@ -541,15 +566,19 @@ std::string svg_speed_heatmap(const std::vector<std::vector<double>>& times,
                               const Algo* algos, const std::vector<double>& xs,
                               std::size_t baseline) {
     // Тепловая карта: отношение времени базового алгоритма к времени алгоритма.
-    const double left = 112, top = 24, cell_w = 92, cell_h = 30;
+    const double left = 112, top = 42, cell_w = 92, cell_h = 30;
     const double width = left + cell_w * xs.size() + 12;
-    const double height = top + cell_h * times.size() + 8;
+    const double height = top + cell_h * times.size() + 34;
     std::ostringstream out;
     out << "<svg viewBox=\"0 0 " << num(width, 0) << " " << num(height, 0)
         << "\" role=\"img\">";
+    out << "<text x=\"" << num(left + cell_w * xs.size() / 2, 1)
+        << "\" y=\"14\" text-anchor=\"middle\" class=\"axis-title\">Размер массива, элементов</text>";
+    out << "<text transform=\"translate(14 " << num(top + cell_h * times.size() / 2, 1)
+        << ") rotate(-90)\" text-anchor=\"middle\" class=\"axis-title\">Алгоритм</text>";
     for (std::size_t j = 0; j < xs.size(); ++j) {
         out << "<text x=\"" << num(left + j * cell_w + cell_w / 2, 1)
-            << "\" y=\"16\" text-anchor=\"middle\" class=\"tick\">"
+            << "\" y=\"30\" text-anchor=\"middle\" class=\"tick\">"
             << size_label(xs[j]) << "</text>";
     }
     for (std::size_t i = 0; i < times.size(); ++i) {
@@ -588,10 +617,10 @@ std::string svg_dots(const std::vector<Dot>& dots, double hline, const char* hla
      * Принимает: dots — точки алгоритмов, hline — допуск ε, hlabel — подпись линии.
      * Возвращает: SVG диаграммы время—точность.
      */
-    const double left = 52;
-    const double top = 16;
-    const double width = 560;
-    const double height = 200;
+    const double left = 66;
+    const double top = 20;
+    const double width = 546;
+    const double height = 190;
     double xmax = 1;
     double ymax = hline;
     for (const Dot& dot : dots) {
@@ -602,19 +631,30 @@ std::string svg_dots(const std::vector<Dot>& dots, double hline, const char* hla
     ymax = std::max(ymax * 1.2, hline * 1.8);
 
     std::ostringstream out;
-    out << "<svg viewBox=\"0 0 640 270\" role=\"img\">";
+    out << "<svg viewBox=\"0 0 640 285\" role=\"img\">";
     out << "<line x1=\"" << num(left, 1) << "\" y1=\"" << num(top + height, 1) << "\" x2=\""
         << num(left + width, 1) << "\" y2=\"" << num(top + height, 1) << "\" stroke=\"#e2e4e8\"/>";
     out << "<line x1=\"" << num(left, 1) << "\" y1=\"" << num(top, 1) << "\" x2=\"" << num(left, 1)
-        << "\" y2=\"" << num(top + height, 1) << "\" stroke=\"#e2e4e8\"/>";
+        << "\" y2=\"" << num(top + height, 1) << "\" stroke=\"#9ca3af\"/>";
+    for (int tick = 0; tick <= 4; ++tick) {
+        const double value = ymax * tick / 4.0;
+        const double ty = top + (1.0 - tick / 4.0) * height;
+        out << "<line x1=\"" << num(left - 4, 1) << "\" y1=\"" << num(ty, 1)
+            << "\" x2=\"" << num(left + width, 1) << "\" y2=\"" << num(ty, 1)
+            << "\" stroke=\"#edf0f2\"/>";
+        out << "<text x=\"" << num(left - 8, 1) << "\" y=\"" << num(ty + 4, 1)
+            << "\" text-anchor=\"end\" class=\"tick\">" << num(value, 3) << "</text>";
+    }
+    out << "<text x=\"" << num(left + width / 2, 1) << "\" y=\"" << num(top + height + 43, 1)
+        << "\" text-anchor=\"middle\" class=\"axis-title\">Медианное время, мс</text>";
     const double py = top + (1.0 - map_y(hline, 0, ymax)) * height;
     out << "<line x1=\"" << num(left, 1) << "\" y1=\"" << num(py, 1) << "\" x2=\""
         << num(left + width, 1) << "\" y2=\"" << num(py, 1)
         << "\" stroke=\"#c24141\" stroke-dasharray=\"4 4\"/>";
     out << "<text x=\"" << num(left + 8, 1) << "\" y=\"" << num(py - 6, 1) << "\" class=\"tick\">"
         << html_escape(hlabel) << "</text>";
-    out << "<text x=\"" << num(left + width, 1) << "\" y=\"" << num(top + height + 32, 1)
-        << "\" text-anchor=\"end\" class=\"tick\">медианное время, мс</text>";
+    out << "<text transform=\"translate(14 " << num(top + height / 2, 1)
+        << ") rotate(-90)\" text-anchor=\"middle\" class=\"axis-title\">Ошибка по рангу</text>";
 
     for (const Dot& dot : dots) {
         const double px = left + map_x(dot.x, 0, xmax, false) * width;
@@ -737,6 +777,7 @@ void write_report() {
             "i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;}"
          << "svg{width:100%;height:auto;display:block;}"
          << ".heat-value{fill:#24313a;font-size:12px;font-weight:600;font-family:Arial,sans-serif;}"
+         << ".axis-title{fill:#4b5563;font-size:11px;font-weight:600;font-family:-apple-system,BlinkMacSystemFont,sans-serif;}"
          << ".tick{fill:#777;font-size:11px;font-family:-apple-system,BlinkMacSystemFont,sans-"
             "serif;}"
          << "@media(max-width:800px){.charts{grid-template-columns:1fr;}}"

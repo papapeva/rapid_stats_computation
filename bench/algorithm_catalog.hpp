@@ -2,16 +2,16 @@
 
 // Запуск одного алгоритма по короткому имени на уже готовом массиве int64.
 
-#include "approx_median.hpp"
-#include "bfprt.hpp"
-#include "floyd_rivest.hpp"
-#include "multiple_quickselect.hpp"
+#include "../algo/approx_median.hpp"
+#include "../algo/bfprt.hpp"
+#include "../algo/floyd_rivest.hpp"
+#include "../algo/multiple_quickselect.hpp"
 #include "order_statistic_benchmark.hpp"
-#include "partial_quicksort.hpp"
-#include "quickselect_adaptive.hpp"
-#include "radix_select.hpp"
-#include "random_sampling.hpp"
-#include "range_quickselect.hpp"
+#include "../algo/partial_quicksort.hpp"
+#include "../algo/quickselect_adaptive.hpp"
+#include "../algo/radix_select.hpp"
+#include "../algo/random_sampling.hpp"
+#include "../algo/range_quickselect.hpp"
 
 #include <algorithm>
 #include <iterator>
