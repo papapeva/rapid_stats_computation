@@ -31,13 +31,13 @@ struct Options {
 };
 
 const Algo kExact[] = {
-    {"bfprt", "#3b6ea5"}, {"radix", "#d97706"},    {"partial", "#2f7d4a"}, {"adaptive", "#9b3a4a"},
-    {"floyd", "#6b5b95"}, {"multiple", "#1f7a8c"}, {"nth", "#8a8f98"},
+    {"bfprt", "#3b6ea5"},         {"radix", "#d97706"}, {"partial", "#2f7d4a"},
+    {"adaptive", "#9b3a4a"},      {"floyd", "#6b5b95"}, {"multiple", "#1f7a8c"},
+    {"multiple_rank", "#0f766e"}, {"nth", "#8a8f98"},
 };
 
 const Algo kApprox[] = {
     {"range", "#3b6ea5"},
-    {"multiple_range", "#6b5b95"},
     {"sampling", "#d97706"},
     {"approx_median", "#2f7d4a"},
 };
@@ -331,8 +331,8 @@ void usage() {
         << "bench_report check [algorithm]\n"
         << "patterns: random ascending descending almost_sorted many_duplicates all_equal\n"
         << "    two_balanced two_skewed up_then_down full_int64 same_high_bytes low_byte_only\n"
-        << "exact: bfprt radix partial adaptive floyd multiple nth\n"
-        << "approximate: range multiple_range sampling approx_median\n";
+        << "exact: bfprt radix partial adaptive floyd multiple multiple_rank nth\n"
+        << "approximate: range sampling approx_median\n";
 }
 
 std::string legend(const Algo* algos, std::size_t count) {

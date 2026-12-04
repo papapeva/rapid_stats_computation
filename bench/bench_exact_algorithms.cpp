@@ -1,4 +1,5 @@
 #include "bfprt.hpp"
+#include "multiple_rank_quickselect.hpp"
 #include "order_statistic_benchmark.hpp"
 #include "partial_quicksort.hpp"
 #include "quickselect_adaptive.hpp"
@@ -82,6 +83,7 @@ bool run_case(const SampleCase& sample) {
     rapid_stats::RadixSelectAlgorithm<rapid_stats::BenchmarkSample> radix;
     rapid_stats::PartialQuicksortAlgorithm<rapid_stats::BenchmarkSample> partial;
     rapid_stats::QuickselectAdaptive<rapid_stats::BenchmarkSample> adaptive;
+    rapid_stats::MultipleRankQuickselect<rapid_stats::BenchmarkSample> multiple_rank;
 
     const auto reference = benchmark.exact(baseline, sample.quantiles, sample.repeats);
     std::cout << sample.name << ", n = " << sample.size << "\n";
@@ -92,8 +94,10 @@ bool run_case(const SampleCase& sample) {
         report("partial_quicksort  ", partial, benchmark, sample, reference.values);
     const bool adaptive_ok =
         report("quickselect_adaptive", adaptive, benchmark, sample, reference.values);
+    const bool multiple_rank_ok =
+        report("multiple_rank      ", multiple_rank, benchmark, sample, reference.values);
 
-    const bool ok = bfprt_ok && radix_ok && partial_ok && adaptive_ok;
+    const bool ok = bfprt_ok && radix_ok && partial_ok && adaptive_ok && multiple_rank_ok;
 
     std::cout << "  nth_element        " << reference.median_ms << " мс\n  "
               << (ok ? "значения совпали" : "значения разошлись") << "\n";
