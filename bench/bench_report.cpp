@@ -166,9 +166,8 @@ std::string svg_lines(const std::vector<double>& xs, const std::vector<std::vect
     if (hline >= 0) {
         const double py = 16.0 + (1.0 - hline / ymax) * 200.0;
         out << "<line x1=\"52\" y1=\"" << num(py) << "\" x2=\"612\" y2=\"" << num(py)
-            << "\" stroke=\"#c24141\" stroke-dasharray=\"4 4\"/>"
-            << "<text x=\"608\" y=\"" << num(py - 6.0) << "\" text-anchor=\"end\" class=\"tick\">"
-            << hlabel << "</text>";
+            << "\" stroke=\"#c24141\" stroke-dasharray=\"4 4\"/>" << "<text x=\"608\" y=\""
+            << num(py - 6.0) << "\" text-anchor=\"end\" class=\"tick\">" << hlabel << "</text>";
     }
     for (std::size_t s = 0; s < ys.size(); ++s) {
         std::ostringstream pts;
@@ -206,9 +205,8 @@ std::string svg_boxes(std::vector<std::vector<double>> errors, const Algo* algos
     out << "<svg viewBox=\"0 0 640 250\" role=\"img\">"
         << "<line x1=\"52\" y1=\"216\" x2=\"612\" y2=\"216\" stroke=\"#e2e4e8\"/>"
         << "<line x1=\"52\" y1=\"" << num(py_line) << "\" x2=\"612\" y2=\"" << num(py_line)
-        << "\" stroke=\"#c24141\" stroke-dasharray=\"4 4\"/>"
-        << "<text x=\"608\" y=\"" << num(py_line - 6.0) << "\" text-anchor=\"end\" class=\"tick\">"
-        << hlabel << "</text>";
+        << "\" stroke=\"#c24141\" stroke-dasharray=\"4 4\"/>" << "<text x=\"608\" y=\""
+        << num(py_line - 6.0) << "\" text-anchor=\"end\" class=\"tick\">" << hlabel << "</text>";
 
     const double slot = 560.0 / static_cast<double>(errors.size());
     for (std::size_t i = 0; i < errors.size(); ++i) {
@@ -228,9 +226,8 @@ std::string svg_boxes(std::vector<std::vector<double>> errors, const Algo* algos
             << algos[i].color << "\" fill-opacity=\"0.18\" stroke=\"" << algos[i].color << "\"/>"
             << "<line x1=\"" << num(cx - 16.0) << "\" y1=\"" << num(y_mid) << "\" x2=\""
             << num(cx + 16.0) << "\" y2=\"" << num(y_mid) << "\" stroke=\"" << algos[i].color
-            << "\" stroke-width=\"2\"/>"
-            << "<text x=\"" << num(cx) << "\" y=\"234\" text-anchor=\"middle\" class=\"tick\">"
-            << algos[i].name << "</text>";
+            << "\" stroke-width=\"2\"/>" << "<text x=\"" << num(cx)
+            << "\" y=\"234\" text-anchor=\"middle\" class=\"tick\">" << algos[i].name << "</text>";
     }
     return out.str() + "</svg>";
 }
@@ -256,9 +253,8 @@ std::string svg_dots(const std::vector<Dot>& dots, double hline, const char* hla
         << "<line x1=\"52\" y1=\"216\" x2=\"612\" y2=\"216\" stroke=\"#e2e4e8\"/>"
         << "<line x1=\"52\" y1=\"16\" x2=\"52\" y2=\"216\" stroke=\"#e2e4e8\"/>"
         << "<line x1=\"52\" y1=\"" << num(py_line) << "\" x2=\"612\" y2=\"" << num(py_line)
-        << "\" stroke=\"#c24141\" stroke-dasharray=\"4 4\"/>"
-        << "<text x=\"60\" y=\"" << num(py_line - 6.0) << "\" class=\"tick\">" << hlabel
-        << "</text>"
+        << "\" stroke=\"#c24141\" stroke-dasharray=\"4 4\"/>" << "<text x=\"60\" y=\""
+        << num(py_line - 6.0) << "\" class=\"tick\">" << hlabel << "</text>"
         << "<text x=\"612\" y=\"248\" text-anchor=\"end\" class=\"tick\">медианное время, "
            "мс</text>";
     for (const Dot& d : dots) {
@@ -407,8 +403,7 @@ svg{width:100%;height:auto;display:block;} .tick{fill:#777;font-size:11px;font-f
          << svg_lines(xs, approx_fail, kApprox, kDelta, "δ = 0.05", "доля") << "</article>"
          << "<article class=\"card\"><h3>Время и точность</h3><p class=\"note\">eps: 0.01, 0.05, "
             "0.1</p>"
-         << svg_dots(dots, kEps, "ε = 0.05") << "</article>"
-         << "</div></main></body></html>\n";
+         << svg_dots(dots, kEps, "ε = 0.05") << "</article>" << "</div></main></body></html>\n";
 
     std::ofstream file("report.html");
     if (!file) {
